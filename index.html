@@ -1047,7 +1047,7 @@ function matchQ(label) {
   for (const q of S.template) for (const cand of [q.title, ...(q.aliases || [])]) {
     const C = normL(cand); if (!C) continue; let sc = 0;
     if (C === Lb) sc = 100;
-    else if (C.length > 2 && Lb.length > 2 && (Lb.includes(C) || C.includes(Lb))) sc = 50 + Math.min(C.length, Lb.length);
+    else if (C.length > 2 && Lb.length > 2 && ((' ' + Lb + ' ').includes(' ' + C + ' ') || (' ' + C + ' ').includes(' ' + Lb + ' '))) sc = 50 + Math.min(C.length, Lb.length);
     else { const a = new Set(Lb.split(' ')), b = C.split(' '); const hit = b.filter(w => w.length > 1 && a.has(w)).length; if (hit) sc = 40 * hit / Math.max(b.length, a.size); }
     if (sc > score) { score = sc; best = q; }
   }
@@ -1081,14 +1081,23 @@ function isoDate(v) {
   let y = +m[3]; if (y < 100) y += y > 50 ? 1900 : 2000;
   return `${y}-${String(+m[2]).padStart(2, '0')}-${String(+m[1]).padStart(2, '0')}`;
 }
-function answerFrom(q, label, value, prev) {   // → a patch for s.answers[q.id], or null
+function answerFrom(q, label, value, prev) {   // our own exports write "value (הערה: note)": keep the note apart
+  const hm = String(value).trim().match(/^([\s\S]*?)\s*\(הערה: ([\s\S]*)\)$/);
+  if (!hm) return answerFrom0(q, label, value, prev);
+  const r = answerFrom0(q, label, hm[1], prev);
+  if (r === 'nofit' || r === null) return r;
+  return Object.assign(r, { note: [r.note, hm[2].trim()].filter(Boolean).join(' · ') });
+}
+function answerFrom0(q, label, value, prev) {   // → a patch for s.answers[q.id], null, or 'nofit'
   const v = value.trim(); if (!v) return null;
+  if ((q.type === 'phone' || q.type === 'number') && !/^[+\d(]/.test(v)) return 'nofit';   // e.g. "טלפון כשר: כן" is not a phone number
   const yes = /^(כן|יש|נכון)(?=$|[\s,.:;!?-])/.test(v), no = /^(לא|אין|ללא)(?=$|[\s,.:;!?-])/.test(v);
   const rest = v.replace(/^(כן|לא|יש|אין|ללא)[\s,.:-]*/, '').trim();
   if (q.type === 'choice') {
+    if (q.alertOn && /^רגיל/.test(v) && q.options.includes('לא')) return prev && prev.value && prev.value !== 'לא' ? null : { value: 'לא' };   // diet "רגילה"
     const Lb = normL(label), opt = (q.options || []).find(o => normL(o) === Lb && o !== 'לא');
     if (opt) { if (yes) return { value: opt, note: rest || undefined }; if (no) return prev && prev.value && prev.value !== 'לא' ? null : { value: 'לא' }; }
-    if (q.options.length === 10) { const n = v.match(/\b(10|[1-9])\b/); return n ? { value: n[1], note: v !== n[1] ? v : undefined } : { other: v }; }
+    if (q.options.length === 10) { const n = v.match(/\b(10|[1-9])\b/); return n ? { value: n[1], note: v !== n[1] ? v : undefined } : 'nofit'; }
     if (q.options.includes('כן') && (yes || no)) return { value: yes ? 'כן' : 'לא', note: rest || undefined };
     const o = q.options.find(o => normL(v).startsWith(normL(o))) || q.options.find(o => normL(v).includes(normL(o)));
     return o ? { value: o, note: normL(v) !== normL(o) ? v : undefined } : { other: v };
@@ -1097,13 +1106,16 @@ function answerFrom(q, label, value, prev) {   // → a patch for s.answers[q.id
   if (q.type === 'group') {
     if (/כתובת/.test(label) && !/כתובת/.test(q.title)) return { note: `${label}: ${v}` };
     const sub = {}, used = [];
+    const kv = [...v.matchAll(/([^,:]+):\s*([^,]+)/g)].map(m => [m[1].trim(), m[2].trim()]);   // "שם: X, קרבה: Y, טלפון: Z" (our own export)
+    for (const [k, x] of kv) { const f = q.fields.find(f => normL(f.label) === normL(k)); if (f) sub[f.id] = f.type === 'phone' ? x.replace(/\D/g, '') : x; }
+    if (Object.keys(sub).length) { if (prev && prev.sub) Object.assign(sub, prev.sub); return { sub }; }
     for (const f of q.fields) {
       if (f.type === 'phone') { const m = v.replace(/(\d)[\s-](?=\d)/g, '$1').match(/0\d{8,9}/); if (m) { sub[f.id] = m[0]; used.push(m[0]); } }
       else if (f.type === 'choice') { const o = (f.options || []).find(o => v.includes(o)) || (f.id === 'rel' && /אישת|אשת/.test(v) ? 'בן/בת זוג' : ''); if (o) { sub[f.id] = o; used.push(o); } }
     }
     if (q.fields.some(f => f.id === 'acc')) { const nums = (v.match(/\d+/g) || []); if (nums.length >= 2) { sub.branch = nums[0]; sub.acc = nums.slice(1).sort((a, b) => b.length - a.length)[0]; } else if (nums.length === 1) sub.acc = nums[0]; }
     const nf = q.fields.find(f => f.id === 'name');
-    if (nf) { let n = v; used.forEach(u => n = n.replace(u, ' ')); n = n.replace(/\d[\d\s-]*/g, ' ').replace(/אישתו|אשתו|אבא שלו|אמא שלו|של|שלו|[,:()-]/g, ' ').replace(/\s+/g, ' ').trim(); if (n) sub.name = n; }
+    if (nf) { let n = v; used.forEach(u => n = n.replace(u, ' ')); n = n.replace(/\d[\d\s-]*/g, ' ').replace(/אישתו|אשתו|אבא שלו|אמא שלו|שלו|של|[,:()-]/g, ' ').replace(/\s+/g, ' ').trim(); if (n.length > 1) sub.name = n; }
     if (prev && prev.sub) Object.assign(sub, prev.sub);   // a later line doesn't overwrite what an earlier one filled
     return Object.keys(sub).length ? { sub, note: Object.keys(sub).length < 2 ? `${label}: ${v}` : undefined } : { note: `${label}: ${v}` };
   }
@@ -1153,9 +1165,9 @@ function pastePreview(l, blocks, only) {
         if (!s) { const w = (p.b.name || 'ללא שם').split(/\s+/); s = { id: uid(), first: w[0], last: w.slice(1).join(' '), interviewer: '', interviewDate: '', created: Date.now(), updated: Date.now(), answers: {} }; S.soldiers[s.id] = s; }
         if (!l.members.includes(s.id)) l.members.push(s.id);
         const done = {};
-        for (const { it, q } of p.map) {
-          if (!q) continue;
-          const patch = answerFrom(q, it.label, it.value, done[q.id]); if (!patch) continue;
+        for (const x of p.map) {
+          const { it, q } = x; if (!q) continue;
+          const patch = answerFrom(q, it.label, it.value, done[q.id]); if (patch === 'nofit') { x.q = null; continue; } if (!patch) continue;
           const cur = done[q.id] || {};
           const note = [cur.note, patch.note].filter(Boolean).join(' · ');
           done[q.id] = Object.assign(cur, patch, { note: note || undefined });
