@@ -72,7 +72,7 @@ label.lbl { display: block; font-weight: 700; margin: 10px 2px 6px; font-size: .
 .warn-line:empty { display: none; }
 .sec-title { margin: 18px 4px 8px; font-size: 1.05em; font-weight: 800; color: var(--acc); }
 .sec-tag { font-size: .8em; font-weight: 700; color: var(--acc); }
-.quick { display: flex; gap: 8px; margin-bottom: 10px; }
+.quick { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .quick .btn { flex: 1; min-height: 42px; padding: 8px 10px; font-size: .92em; }
 .kv { display: flex; flex-wrap: wrap; gap: 6px; }
 .kv span { background: var(--acc2); color: var(--acc); border-radius: 10px; padding: 4px 10px; font-weight: 700; font-size: .9em; }
@@ -184,9 +184,11 @@ const svg = (n, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="cur
 const BANKS = ['לאומי', 'הפועלים', 'דיסקונט', 'מזרחי טפחות', 'הבינלאומי', 'מרכנתיל', 'יהב', 'ירושלים', 'אוצר החייל', 'מסד', 'פאגי', 'בנק הדואר', 'וואן זירו'];
 const RELATIONS = ['אבא', 'אמא', 'אח', 'אחות', 'בן/בת זוג', 'סבא/סבתא', 'דוד/דודה', 'חבר/ה'];
 const YESNO = ['כן', 'לא'];
-const SECTIONS = ['פרטים אישיים', 'נתוני גיוס ופרופיל', 'ת"ש ומשפחה', 'דת ותזונה', 'לימודים ובנק', 'לוגיסטיקה', 'מוטיבציה ודברים נוספים'];
+const TPL_VER = 1764517200000;   // bump when the built-in questions change: a file with a newer version updates everyone's questions
+const SECTIONS = ['פרטים אישיים', 'נתוני גיוס ופרופיל', 'ת"ש ומשפחה', 'דת, תזונה ובריאות', 'לימודים ובנק', 'לוגיסטיקה', 'מוטיבציה ודברים נוספים'];
 const secOrder = q => { const i = SECTIONS.indexOf(q.section); return i < 0 ? 99 : i; };
-const bySection = list => list.map((q, i) => [q, i]).sort((a, b) => secOrder(a[0]) - secOrder(b[0]) || a[1] - b[1]).map(a => a[0]);
+const bySection = list => list.map((q, i) => [q, q.pos ?? i]).sort((a, b) => secOrder(a[0]) - secOrder(b[0]) || a[1] - b[1]).map(a => a[0]);
+const tplTouch = () => { S.settings.tplVer = Date.now(); };
 function defaultTemplate() {
   const [P, G, T_, D, L, X, M] = SECTIONS;
   let n = 0;
@@ -196,10 +198,10 @@ function defaultTemplate() {
     q('מספר אישי', 'number', { sensitive: true, key: 'pn', section: P, aliases: ['מ"א'] }),
     q('תעודת זהות', 'number', { sensitive: true, key: 'id', section: P, aliases: ['ת"ז', 'תז'] }),
     q('טלפון', 'phone', { sensitive: true, key: 'phone', section: P, aliases: ['נייד', 'פלאפון', 'טלפון נייד', 'סלולרי'] }),
-    q('כתובת מלאה', 'text', { sensitive: true, section: P, aliases: ['כתובת', 'עיר מגורים', 'עיר'] }),
+    q('כתובת מלאה', 'text', { sensitive: true, key: 'address', section: P, aliases: ['כתובת', 'עיר מגורים', 'עיר'] }),
     q('תאריך לידה', 'date', { calc: 'age', key: 'birth', section: P }),
     q('מאיזו לשכה מתגייס?', 'choice', { options: ['תל השומר', 'ירושלים', 'חיפה', 'באר שבע', 'טבריה'], section: P, aliases: ['לשכת גיוס', 'לשכה'] }),
-    q('טלפון של אחד ההורים', 'group', { sensitive: true, section: P, aliases: ['טלפון הורה', 'איש קשר', 'איש קשר למקרה אסון'], fields: [{ id: 'name', label: 'שם', type: 'text' }, { id: 'rel', label: 'קרבה', type: 'choice', options: RELATIONS }, { id: 'phone', label: 'טלפון', type: 'phone' }] }),
+    q('איש קשר למקרה אסון', 'group', { sensitive: true, key: 'emergency', section: P, aliases: ['טלפון של אחד ההורים', 'טלפון הורה', 'איש קשר'], fields: [{ id: 'name', label: 'שם', type: 'text' }, { id: 'rel', label: 'קרבה', type: 'choice', options: RELATIONS }, { id: 'phone', label: 'טלפון', type: 'phone' }, { id: 'address', label: 'כתובת מלאה', type: 'text' }] }),
     q('משקל', 'number', { key: 'weight', section: G }),
     q('גובה', 'text', { key: 'height', section: G }),
     q('פרופיל', 'text', { section: G }),
@@ -230,7 +232,16 @@ function defaultTemplate() {
     q('דברים נוספים שאנחנו צריכים לדעת עליך', 'text', { long: true, key: 'more', section: M, aliases: ['דברים נוספים', 'משהו לשתף', 'דברים חריגים', 'הערות'] }),
     q('הורדת אפליקציות', 'choice', { options: ['הורד', 'הוסבר, עוד לא הורד', 'לא הוסבר'], key: 'apps', staff: true, section: X }),
     q('ציוד להביא ליום הגיוס', 'choice', { options: ['הוסבר', 'לא הוסבר'], key: 'gear', staff: true, section: X }),
-  ]);
+    // added 30.11 (new ids at the end so earlier answers keep their ids; pos places them in the section)
+    q('מצב משפחתי', 'choice', { options: ['רווק', 'נשוי', 'גרוש', 'אלמן'], key: 'marital', section: T_, pos: -2, aliases: ['סטטוס', 'נשוי', 'רווק', 'מצב משפחתי'] }),
+    q('מספר ילדים', 'text', { key: 'kids', section: T_, pos: -1, aliases: ['ילדים', 'יש ילדים', 'כמות ילדים', 'יש ילדים אם כן כמה'] }),
+    q('האם נוטל תרופות?', 'group', { key: 'meds', alert: 'תרופות', section: D, pos: 27.5, aliases: ['נוטל תרופות באופן קבוע', 'תרופות קבועות', 'תרופות', 'נוטל תרופות'],
+      fields: [{ id: 'yn', label: 'נוטל תרופות?', type: 'choice', options: ['כן', 'לא', 'לא יודע'] }, { id: 'name', label: 'איזו תרופה', type: 'text' }, { id: 'when', label: 'מתי', type: 'text' }, { id: 'freq', label: 'באיזו תדירות', type: 'text' }] }),
+    q('האם יש טלפון כשר?', 'choice', { options: YESNO, section: P, pos: 2.1, aliases: ['טלפון כשר'] }),
+    q('האם יש טלפון עם וואטסאפ?', 'choice', { options: YESNO, section: P, pos: 2.2, aliases: ['וואטסאפ', 'ווצאפ', 'יש ווצאפ', 'אם אין ווצאפ ווצאפ של אחד מבני המשפחה'] }),
+    q('מספר טלפון עם וואטסאפ', 'phone', { key: 'wa', section: P, pos: 2.3, aliases: ['מספר וואטסאפ', 'מספר ווצאפ'] }),
+    q('איזה סוג כשרות?', 'choice', { options: ['כשר רגיל', 'מהדרין', 'בד"ץ', 'בשר חלק', 'לא מקפיד'], key: 'kosher', section: D, pos: 25.5, aliases: ['כשרות', 'כשרות מיוחדת', 'סוג כשרות'] }),
+  ].map(x => x.type === 'choice' && !x.options.includes('לא יודע') ? { ...x, options: [...x.options, 'לא יודע'] } : x));
 }
 // an older copy of this page saved its questions without sections: give them the sections, keys and aliases of the same default question
 function migrate() {
@@ -249,7 +260,7 @@ const KEY = 'dabab.hadabab.m.v1', ENC = 'dabab.hadabab.m.enc.v1', META = 'dabab.
 let S = null;          // the whole state
 let pinKey = null;     // AES key while unlocked
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-function blank() { return { template: defaultTemplate(), soldiers: {}, lists: [], settings: { interviewer: '', big: false, mode: 'wizard', lastBackup: 0, theme: 'auto' } }; }
+function blank() { return { template: defaultTemplate(), soldiers: {}, lists: [], settings: { tplVer: TPL_VER, interviewer: '', big: false, mode: 'wizard', lastBackup: 0, theme: 'auto' } }; }
 function meta() { try { return JSON.parse(localStorage.getItem(META) || '{}'); } catch (e) { return {}; } }
 function setMeta(m) { try { localStorage.setItem(META, JSON.stringify(m)); } catch (e) {} }
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -289,8 +300,10 @@ async function unlock(pin) {
 }
 function loadPlain() {
   try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { S = null; }
-  if (!S) S = blank();
+  const fresh = !S; if (!S) S = blank();
+  const hadVer = S.settings && S.settings.tplVer;
   S.settings = Object.assign(blank().settings, S.settings || {});
+  if (!fresh && !hadVer) S.settings.tplVer = 0;   // questions saved before versions existed: any file's questions are newer
   migrate();
 }
 async function setPin(pin) {
@@ -332,6 +345,7 @@ const pct = s => { const t = S.template; return t.length ? Math.round(t.filter(q
 function alerts(s) {
   return S.template.filter(q => q.alert && filled(s, q) && (() => {
     const a = ans(s, q);
+    if (q.type === 'group' && q.fields.some(f => f.id === 'yn')) return (a.sub || {}).yn === 'כן' || (!!(a.sub || {}).name && (a.sub || {}).yn !== 'לא');
     if (q.alertOn) return q.alertOn.includes(a.value);
     if (q.type === 'choice' && q.options && q.options.includes('כן')) return a.value === 'כן' || (!!a.other && a.value !== 'לא');
     return true;
@@ -342,7 +356,7 @@ function phoneOk(v) { const d = String(v).replace(/\D/g, '').replace(/^972/, '0'
 function problems(s, q) {   // likely typing mistakes in one answer
   const a = ans(s, q), v = String(a.value || '').trim(), out = [];
   if (q.type === 'group') { q.fields.forEach(f => { const x = String((a.sub || {})[f.id] || '').trim(); if (f.type === 'phone' && x && !phoneOk(x)) out.push(`${f.label}: מספר לא תקין`); }); return out; }
-  if (!v) return out;
+  if (!v || v === 'לא יודע') return out;
   if (q.key === 'id' && !idOk(v)) out.push('ת"ז לא תקינה (ספרת ביקורת)');
   if (q.key === 'pn' && !/^\d{7}$/.test(v.replace(/\D/g, ''))) out.push('מספר אישי הוא בדרך כלל 7 ספרות');
   if (q.type === 'phone' && !phoneOk(v)) out.push('מספר טלפון לא תקין');
@@ -351,6 +365,12 @@ function problems(s, q) {   // likely typing mistakes in one answer
   if (q.key === 'weight') { const w = parseFloat(v); if (!(w >= 35 && w <= 180)) out.push('משקל לא סביר'); }
   if (q.key === 'shoe') { const w = parseFloat(v); if (!(w >= 35 && w <= 50)) out.push('מידת נעליים לא סבירה'); }
   return out;
+}
+function autoAddr(s) {   // the emergency contact is his wife and has no address yet: use his own address
+  const e = byKey('emergency'), h = byKey('address'); if (!e || !h || !e.fields.some(f => f.id === 'address')) return false;
+  const sub = ans(s, e).sub || {}, home = ans(s, h).value;
+  if (sub.rel === 'בן/בת זוג' && !sub.address && home && home !== 'לא יודע') { setAns(s, e, { sub: { ...sub, address: home } }); return true; }
+  return false;
 }
 const allProblems = s => S.template.flatMap(q => problems(s, q).map(p => ({ q, p })));
 const byKey = k => S.template.find(q => q.key === k);
@@ -489,11 +509,12 @@ function vList(root) {
   <button class="btn primary fab" data-add>${svg('plus')} חייל</button>`;
   const body = $('#body', root);
   if (tab === 'people') {
-    body.innerHTML = `<div class="quick"><button class="btn" data-paste>${svg('copy')} הדבקה מוואטסאפ</button><button class="btn" data-ask>${svg('wa')} שאלון לחייל</button></div>`
+    body.innerHTML = `<div class="quick"><button class="btn" data-paste>${svg('copy')} הדבקה מוואטסאפ</button><button class="btn" data-ask>${svg('wa')} שאלון לחייל</button><button class="btn" data-bulk>${svg('users')} מילוי לכולם</button></div>`
       + (sol.length ? `<input type="search" placeholder="חיפוש ברשימה" data-f style="margin-bottom:10px">` + `<div data-rows>${sol.map(soldierRow).join('')}</div>`
       : `<div class="empty">${svg('users')}<p>הרשימה ריקה.<br>מוסיפים חייל עם הכפתור למטה, או מדביקים ראיונות מוואטסאפ.</p></div>`);
     $('[data-paste]', body).onclick = () => pasteDialog(l);
     $('[data-ask]', body).onclick = () => askDialog(null);
+    $('[data-bulk]', body).onclick = () => bulkDialog(l);
     const f = $('[data-f]', body);
     if (f) f.oninput = () => { const q = f.value.trim(); $('[data-rows]', body).innerHTML = sol.filter(s => !q || fullName(s).includes(q) || roleOf(s).includes(q)).map(soldierRow).join(''); bindRows(); };
     const bindRows = () => body.querySelectorAll('[data-s]').forEach(r => r.onclick = e => { if (e.target.closest('[data-stop]')) return; go({ name: 'soldier', id: r.dataset.s, list: l.id }); });
@@ -616,6 +637,7 @@ function questionHTML(s, q, i, big) {
     if (q.type === 'choice') main += `<div style="margin-top:8px">${micWrap(`<input type="text" data-path="${q.id}.__other" value="${esc(a.other || '')}" placeholder="תשובה אחרת / פירוט">`)}</div>`;
     if (q.type === 'phone') main += telLinks(a.value);
     if (q.calc && a.value) main += `<span class="calc">${esc(calcText(q, a.value))}</span>`;
+    if (q.type !== 'choice') main += `<div style="margin-top:8px"><button type="button" class="chip ${a.value === 'לא יודע' ? 'on' : ''}" data-dunno="${q.id}" style="min-height:36px;padding:4px 14px">לא יודע</button></div>`;
   }
   return `<div class="${big ? 'wiz' : 'card'} ${a.skipped ? 'skipped' : ''}" data-q="${q.id}" ${big ? '' : 'style="scroll-margin-top:80px"'}>
     <div class="row"><span class="qnum">${i + 1}</span><span class="grow ${big ? '' : 'qtitle'}">${big ? '' : esc(q.title)}</span><span class="badge ok" data-mark="${q.id}" ${filled(s, q) ? '' : 'hidden'}>✓ נענה</span>${a.skipped ? '<span class="badge y">דולג</span>' : ''}${q.alert ? `<span class="badge">${esc(q.alert)}</span>` : ''}</div>
@@ -645,6 +667,8 @@ function bindAnswers(root, s, onChange) {
     const q = T[p.split('.')[0]]; if (q) onChange && onChange(q);
   });
   root.addEventListener('click', e => {
+    const dn = e.target.closest('[data-dunno]');
+    if (dn) { const q = T[dn.dataset.dunno]; const on = ans(s, q).value !== 'לא יודע'; setAns(s, q, { value: on ? 'לא יודע' : '', skipped: false }); mark(q); warn(q); onChange && onChange(q); return; }
     const c = e.target.closest('[data-opt]'); if (!c) return;
     const box = c.parentElement; const [qid, f] = box.dataset.path.split('.'); const q = T[qid];
     const on = !c.classList.contains('on');
@@ -653,6 +677,7 @@ function bindAnswers(root, s, onChange) {
     if (f) setAns(s, q, { sub: Object.assign({}, ans(s, q).sub, { [f]: v }), skipped: false });
     else setAns(s, q, { value: v, skipped: false });
     mark(q); warn(q);
+    if (autoAddr(s)) { onChange && onChange(q); return; }
     onChange && onChange(q, true);
   });
 }
@@ -834,11 +859,11 @@ function vTemplate(root) {
   </main>
   <button class="btn primary fab" data-add>${svg('plus')} שאלה</button>`;
   $('[data-back]', root).onclick = back;
-  root.querySelectorAll('[data-u]').forEach(b => b.onclick = () => { const i = +b.dataset.u; [T[i - 1], T[i]] = [T[i], T[i - 1]]; save(); render(); });
-  root.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const i = +b.dataset.d; [T[i + 1], T[i]] = [T[i], T[i + 1]]; save(); render(); });
+  root.querySelectorAll('[data-u]').forEach(b => b.onclick = () => { const i = +b.dataset.u; [T[i - 1], T[i]] = [T[i], T[i - 1]]; tplTouch(); save(); render(); });
+  root.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const i = +b.dataset.d; [T[i + 1], T[i]] = [T[i], T[i + 1]]; tplTouch(); save(); render(); });
   root.querySelectorAll('[data-e]').forEach(b => b.onclick = () => editQuestion(T[+b.dataset.e]));
   $('[data-add]', root).onclick = () => editQuestion(null);
-  $('[data-reset]', root).onclick = async () => { if (await confirmBox('לחזור לתבנית המקורית? שאלות שהוספת יוסרו מהתבנית (התשובות שלהן נשמרות).', 'חזרה')) { S.template = defaultTemplate(); save(); render(); } };
+  $('[data-reset]', root).onclick = async () => { if (await confirmBox('לחזור לתבנית המקורית? שאלות שהוספת יוסרו מהתבנית (התשובות שלהן נשמרות).', 'חזרה')) { S.template = defaultTemplate(); tplTouch(); save(); render(); } };
 }
 function editQuestion(q) {
   const isNew = !q;
@@ -867,10 +892,10 @@ function editQuestion(q) {
       const g = $('[data-g]', el);
       if (g) { const old = d.fields || []; d.fields = g.value.split('\n').map(x => x.trim()).filter(Boolean).map((label, i) => old.find(f => f.label === label) || { id: 'f' + i + uid(), label, type: /טלפון/.test(label) ? 'phone' : 'text' }); }
       if (isNew) S.template.push(d); else Object.assign(q, d);
-      save(); close(); render();
+      tplTouch(); save(); close(); render();
     };
     const del = $('[data-del]', el);
-    if (del) del.onclick = async () => { close(); if (await confirmBox(`למחוק את השאלה "${q.title}" מהתבנית?`, 'מחיקה')) { S.template = S.template.filter(x => x !== q); save(); render(); } };
+    if (del) del.onclick = async () => { close(); if (await confirmBox(`למחוק את השאלה "${q.title}" מהתבנית?`, 'מחיקה')) { S.template = S.template.filter(x => x !== q); tplTouch(); save(); render(); } };
   });
 }
 
@@ -1097,18 +1122,28 @@ function answerFrom0(q, label, value, prev) {   // → a patch for s.answers[q.i
     if (q.alertOn && /^רגיל/.test(v) && q.options.includes('לא')) return prev && prev.value && prev.value !== 'לא' ? null : { value: 'לא' };   // diet "רגילה"
     const Lb = normL(label), opt = (q.options || []).find(o => normL(o) === Lb && o !== 'לא');
     if (opt) { if (yes) return { value: opt, note: rest || undefined }; if (no) return prev && prev.value && prev.value !== 'לא' ? null : { value: 'לא' }; }
-    if (q.options.length === 10) { const n = v.match(/\b(10|[1-9])\b/); return n ? { value: n[1], note: v !== n[1] ? v : undefined } : 'nofit'; }
+    if (q.options.includes('10')) { const n = v.match(/\b(10|[1-9])\b/); return n ? { value: n[1], note: v !== n[1] ? v : undefined } : 'nofit'; }
     if (q.options.includes('כן') && (yes || no)) return { value: yes ? 'כן' : 'לא', note: rest || undefined };
-    const o = q.options.find(o => normL(v).startsWith(normL(o))) || q.options.find(o => normL(v).includes(normL(o)));
-    return o ? { value: o, note: normL(v) !== normL(o) ? v : undefined } : { other: v };
+    const vv = v.replace(/\/(אה|ה|ת|ית)(?=$|[\s,(])/g, '');   // "נשוי/אה" → "נשוי"
+    const W = ' ' + normL(vv) + ' ', o = q.options.find(o => W.startsWith(' ' + normL(o) + ' ')) || q.options.find(o => W.includes(' ' + normL(o) + ' '));
+    return o ? { value: o, note: normL(vv) !== normL(o) ? v : undefined } : { other: v };
   }
   if (q.type === 'date') { const d = isoDate(v); return d ? { value: d } : { note: 'כתוב: ' + v }; }
   if (q.type === 'group') {
-    if (/כתובת/.test(label) && !/כתובת/.test(q.title)) return { note: `${label}: ${v}` };
+    if (/כתובת/.test(label) && !/כתובת/.test(q.title)) {
+      if (q.fields.some(f => f.id === 'address')) { const sub = Object.assign({}, prev && prev.sub); if (!sub.address) sub.address = v; return { sub }; }
+      return { note: `${label}: ${v}` };
+    }
     const sub = {}, used = [];
     const kv = [...v.matchAll(/([^,:]+):\s*([^,]+)/g)].map(m => [m[1].trim(), m[2].trim()]);   // "שם: X, קרבה: Y, טלפון: Z" (our own export)
     for (const [k, x] of kv) { const f = q.fields.find(f => normL(f.label) === normL(k)); if (f) sub[f.id] = f.type === 'phone' ? x.replace(/\D/g, '') : x; }
     if (Object.keys(sub).length) { if (prev && prev.sub) Object.assign(sub, prev.sub); return { sub }; }
+    if (q.fields.some(f => f.id === 'yn')) {   // medicine: "לא" / "כן, X" / just the medicine's name
+      const nope = /^(לא|אין)(?=$|[\s,.:;!?-])/.test(v), dunno = /^לא יודע/.test(v);
+      const s2 = Object.assign({}, prev && prev.sub, { yn: dunno ? 'לא יודע' : nope ? 'לא' : 'כן' });
+      const r = v.replace(/^(כן|יש)[\s,.:-]*/, '').trim(); if (!nope && !dunno && r) s2.name = r;
+      return { sub: s2 };
+    }
     for (const f of q.fields) {
       if (f.type === 'phone') { const m = v.replace(/(\d)[\s-](?=\d)/g, '$1').match(/0\d{8,9}/); if (m) { sub[f.id] = m[0]; used.push(m[0]); } }
       else if (f.type === 'choice') { const o = (f.options || []).find(o => v.includes(o)) || (f.id === 'rel' && /אישת|אשת/.test(v) ? 'בן/בת זוג' : ''); if (o) { sub[f.id] = o; used.push(o); } }
@@ -1176,11 +1211,37 @@ function pastePreview(l, blocks, only) {
         const more = byKey('more');
         if (extra.length && more) { const c = done[more.id] || {}; c.note = [c.note, ...extra].filter(Boolean).join('\n'); done[more.id] = c; }
         for (const [qid, a] of Object.entries(done)) { const q = S.template.find(x => x.id === qid); const old = ans(s, q); if (a.note === undefined) delete a.note; setAns(s, q, Object.assign({}, old, a, { skipped: false, note: [old.note, a.note].filter(Boolean).filter((x, j, arr) => arr.indexOf(x) === j).join(' · ') || undefined })); }
+        autoAddr(s);
         if (!s.interviewer && p.b.sender) s.interviewer = p.b.sender;
         if (!s.interviewDate) s.interviewDate = new Date().toISOString().slice(0, 10);
         s.updated = Date.now(); n++;
       });
       save(); close(); render(); toast(n ? `מולאו ${n} ${n === 1 ? 'חייל' : 'חיילים'} ✓` : 'לא נוסף כלום');
+    };
+  });
+}
+function bulkDialog(l) {   // one answer for everyone in the list (e.g. "לשכה: תל השומר")
+  const sol = l.members.map(id => S.soldiers[id]).filter(Boolean);
+  const qs = S.template.filter(q => q.type !== 'group');
+  sheet(`<h2>מילוי לכולם</h2><p class="muted">אותה תשובה לכל ${sol.length} החיילים ב"${esc(l.name)}".</p>
+    <label class="lbl">שאלה</label><select data-q>${qs.map(q => `<option value="${q.id}">${esc(q.title)}</option>`).join('')}</select>
+    <label class="lbl">תשובה</label><div data-a></div>
+    <label class="check-row"><input type="checkbox" data-empty checked><span>רק למי שעוד לא ענה (לא לדרוס תשובות)</span></label>
+    <button class="btn primary block" style="margin-top:10px" data-ok>מילוי</button>`, (el, close) => {
+    let val = '';
+    const cur = () => qs.find(x => x.id === $('[data-q]', el).value);
+    const draw = () => { const q = cur(); val = '';
+      $('[data-a]', el).innerHTML = q.type === 'choice' ? `<div class="chips">${q.options.map(o => `<button type="button" class="chip" data-o="${esc(o)}">${esc(o)}</button>`).join('')}</div>`
+        : `<input type="${q.type === 'date' ? 'date' : 'text'}" data-v>`;
+      el.querySelectorAll('[data-o]').forEach(c => c.onclick = () => { el.querySelectorAll('[data-o]').forEach(x => x.classList.remove('on')); c.classList.add('on'); val = c.dataset.o; });
+      const i = $('[data-v]', el); if (i) i.oninput = () => { val = i.value.trim(); };
+    };
+    $('[data-q]', el).onchange = draw; draw();
+    $('[data-ok]', el).onclick = () => {
+      const q = cur(); if (!val) { toast('צריך לבחור או לכתוב תשובה'); return; }
+      const only = $('[data-empty]', el).checked; let n = 0;
+      sol.forEach(s => { if (only && filled(s, q)) return; setAns(s, q, { value: val, skipped: false }); n++; });
+      close(); render(); toast(`מולא ל-${n} חיילים ✓`);
     };
   });
 }
@@ -1229,13 +1290,13 @@ function copyBox(title, text) {
     };
   });
 }
-function backupText() { return JSON.stringify({ dabab: 1, kind: 'backup', template: S.template, lists: S.lists, soldiers: S.soldiers, settings: { ...S.settings } }); }
+function backupText() { return JSON.stringify({ dabab: 1, kind: 'backup', tplVer: S.settings.tplVer || 0, template: S.template, lists: S.lists, soldiers: S.soldiers, settings: { ...S.settings } }); }
 function shareList(l) {
   const sol = Object.fromEntries(l.members.filter(id => S.soldiers[id]).map(id => [id, S.soldiers[id]]));
-  download(safeName(l.name) + '.dabab', JSON.stringify({ dabab: 1, kind: 'list', template: S.template, lists: [l], soldiers: sol }), 'application/json');
+  download(safeName(l.name) + '.dabab', JSON.stringify({ dabab: 1, kind: 'list', tplVer: S.settings.tplVer || 0, template: S.template, lists: [l], soldiers: sol }), 'application/json');
 }
 function backup() {
-  download(`גיבוי דבב ${new Date().toLocaleDateString('he-IL').replace(/\./g, '-')}.dabab`, JSON.stringify({ dabab: 1, kind: 'backup', template: S.template, lists: S.lists, soldiers: S.soldiers, settings: { ...S.settings } }), 'application/json');
+  download(`גיבוי דבב ${new Date().toLocaleDateString('he-IL').replace(/\./g, '-')}.dabab`, JSON.stringify({ dabab: 1, kind: 'backup', tplVer: S.settings.tplVer || 0, template: S.template, lists: S.lists, soldiers: S.soldiers, settings: { ...S.settings } }), 'application/json');
   S.settings.lastBackup = Date.now(); save(); if (route.name === 'home' || route.name === 'settings') render();
 }
 async function importFile(f) {
@@ -1246,7 +1307,11 @@ async function importFile(f) {
   const msg = d.kind === 'backup' ? `קובץ גיבוי: ${d.lists.length} רשימות, ${n} חיילים. להוסיף למה שכבר יש?` : `רשימה "${d.lists[0].name}" עם ${n} חיילים. להוסיף?`;
   if (!await confirmBox(msg, 'הוספה', false)) return;
   // questions this device doesn't have yet are added to the template, so no answer is lost
-  for (const q of d.template || []) if (!S.template.some(t => t.id === q.id)) S.template.push(q);
+  if (d.template && d.template.length && (d.tplVer || 0) > (S.settings.tplVer || 0)) {   // a newer set of questions: take it (answers are kept by question id)
+    const ids = new Set(d.template.map(q => q.id));
+    S.template = [...JSON.parse(JSON.stringify(d.template)), ...S.template.filter(q => !ids.has(q.id))];
+    S.settings.tplVer = d.tplVer;
+  } else for (const q of d.template || []) if (!S.template.some(t => t.id === q.id)) S.template.push(q);
   const idQ = byKey('id');
   const map = {};
   for (const [id, s] of Object.entries(d.soldiers || {})) {
