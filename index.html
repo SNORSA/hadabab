@@ -184,7 +184,7 @@ const svg = (n, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="cur
 const BANKS = ['לאומי', 'הפועלים', 'דיסקונט', 'מזרחי טפחות', 'הבינלאומי', 'מרכנתיל', 'יהב', 'ירושלים', 'אוצר החייל', 'מסד', 'פאגי', 'בנק הדואר', 'וואן זירו'];
 const RELATIONS = ['אבא', 'אמא', 'אח', 'אחות', 'בן/בת זוג', 'סבא/סבתא', 'דוד/דודה', 'חבר/ה'];
 const YESNO = ['כן', 'לא'];
-const TPL_VER = 1764517200000;   // bump when the built-in questions change: a file with a newer version updates everyone's questions
+const TPL_VER = 1764525600000;   // bump when the built-in questions change: a file with a newer version updates everyone's questions
 const SECTIONS = ['פרטים אישיים', 'נתוני גיוס ופרופיל', 'ת"ש ומשפחה', 'דת, תזונה ובריאות', 'לימודים ובנק', 'לוגיסטיקה', 'מוטיבציה ודברים נוספים'];
 const secOrder = q => { const i = SECTIONS.indexOf(q.section); return i < 0 ? 99 : i; };
 const bySection = list => list.map((q, i) => [q, q.pos ?? i]).sort((a, b) => secOrder(a[0]) - secOrder(b[0]) || a[1] - b[1]).map(a => a[0]);
@@ -198,19 +198,19 @@ function defaultTemplate() {
     q('מספר אישי', 'number', { sensitive: true, key: 'pn', section: P, aliases: ['מ"א'] }),
     q('תעודת זהות', 'number', { sensitive: true, key: 'id', section: P, aliases: ['ת"ז', 'תז'] }),
     q('טלפון', 'phone', { sensitive: true, key: 'phone', section: P, aliases: ['נייד', 'פלאפון', 'טלפון נייד', 'סלולרי'] }),
-    q('כתובת מלאה', 'text', { sensitive: true, key: 'address', section: P, aliases: ['כתובת', 'עיר מגורים', 'עיר'] }),
+    q('כתובת מלאה', 'text', { sensitive: true, key: 'address', section: P, aliases: ['כתובת', 'עיר מגורים', 'עיר', 'רחוב', 'מספר בית', 'מספר דירה', 'כניסה'] }),
     q('תאריך לידה', 'date', { calc: 'age', key: 'birth', section: P }),
     q('מאיזו לשכה מתגייס?', 'choice', { options: ['תל השומר', 'ירושלים', 'חיפה', 'באר שבע', 'טבריה'], section: P, aliases: ['לשכת גיוס', 'לשכה'] }),
-    q('איש קשר למקרה אסון', 'group', { sensitive: true, key: 'emergency', section: P, aliases: ['טלפון של אחד ההורים', 'טלפון הורה', 'איש קשר'], fields: [{ id: 'name', label: 'שם', type: 'text' }, { id: 'rel', label: 'קרבה', type: 'choice', options: RELATIONS }, { id: 'phone', label: 'טלפון', type: 'phone' }, { id: 'address', label: 'כתובת מלאה', type: 'text' }] }),
+    q('איש קשר למקרה אסון', 'group', { sensitive: true, key: 'emergency', section: P, aliases: ['טלפון של אחד ההורים', 'טלפון הורה', 'איש קשר', 'איש קשר למקרה חירום', 'שם איש קשר למקרה חירום', 'טלפון של איש קשר למקרה חירום', 'קרבה של איש הקשר לחייל', 'כתובת מלאה של איש הקשר למקרה חירום'], fields: [{ id: 'name', label: 'שם', type: 'text' }, { id: 'rel', label: 'קרבה', type: 'choice', options: RELATIONS }, { id: 'phone', label: 'טלפון', type: 'phone' }, { id: 'address', label: 'כתובת מלאה', type: 'text' }] }),
     q('משקל', 'number', { key: 'weight', section: G }),
     q('גובה', 'text', { key: 'height', section: G }),
     q('פרופיל', 'text', { section: G }),
-    q('עברית (ציון עברית)', 'number', { section: G, aliases: ['ציון עברית', 'עברית'] }),
+    q('עברית (ציון עברית)', 'number', { section: G, aliases: ['ציון עברית', 'עברית', 'רמת עברית'] }),
     q('דפ"ר', 'number', { section: G }),
     q('מתאם קצונה', 'number', { section: G }),
     q('ציוני יום המאה', 'text', { section: G, aliases: ['יום המאה'] }),
     q('האם נפגש עם משקית ת"ש?', 'choice', { options: YESNO, section: T_ }),
-    q('הקלות ת"ש', 'text', { section: T_, aliases: ['זכאות לתש', 'זכאות להתש', 'זכאות'] }),
+    q('הקלות ת"ש', 'text', { section: T_, aliases: ['זכאות לתש', 'זכאות להתש', 'זכאות', 'האם קיימות הקלות ת"ש', 'הקלות תש'] }),
     q('בן שכול?', 'choice', { options: YESNO, alert: 'שכול', section: T_ }),
     q('נפגע איבה?', 'choice', { options: YESNO, alert: 'נפגע איבה', section: T_ }),
     q('פצוע איבה?', 'choice', { options: YESNO, alert: 'פצוע איבה', section: T_ }),
@@ -221,7 +221,7 @@ function defaultTemplate() {
     q('מידת מדים', 'choice', { options: ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'], key: 'uniform', section: X }),
     q('מידת נעליים', 'number', { key: 'shoe', section: X }),
     q('מתפלל?', 'choice', { options: YESNO, section: D }),
-    q('צמחוני / צליאקי / טבעוני', 'choice', { options: ['לא', 'צמחוני', 'טבעוני', 'צליאקי'], alert: 'תזונה', alertOn: ['צמחוני', 'טבעוני', 'צליאקי'], section: D, aliases: ['טבעוני', 'צמחוני', 'צליאקי', 'תזונה'] }),
+    q('צמחוני / צליאקי / טבעוני', 'choice', { options: ['לא', 'צמחוני', 'טבעוני', 'צליאקי'], alert: 'תזונה', alertOn: ['צמחוני', 'טבעוני', 'צליאקי'], section: D, aliases: ['טבעוני', 'צמחוני', 'צליאקי', 'תזונה', 'האם החייל טבעוני או צמחוני', 'האם החייל צליאקי'] }),
     q('רגישויות / אלרגיות?', 'choice', { options: YESNO, alert: 'אלרגיה', section: D, aliases: ['אלרגיה', 'רגישות', 'אלרגיה או רגישות'] }),
     q('הקלות בלימודים?', 'choice', { options: YESNO, section: L }),
     q('חשבון בנק', 'group', { sensitive: true, section: L, aliases: ['בנק', 'מספר חשבון'], fields: [{ id: 'bank', label: 'בנק', type: 'choice', options: BANKS }, { id: 'branch', label: 'סניף', type: 'number' }, { id: 'acc', label: 'מספר חשבון', type: 'number' }] }),
@@ -229,7 +229,7 @@ function defaultTemplate() {
     q('מוטיבציה לתפקיד (1-10)', 'choice', { options: TEN, key: 'mot2', section: M, aliases: ['מוטיבציה לתפקיד'] }),
     q('האם פונית מביתך בעקבות המלחמה?', 'choice', { options: YESNO, alert: 'פינוי', section: T_, aliases: ['פונה', 'פונית', 'פינוי', 'פונה מביתו'] }),
     q('כשירות ומוכנות לגיוס', 'text', { section: G, aliases: ['כשירות ומוכנות', 'כשירות'] }),
-    q('דברים נוספים שאנחנו צריכים לדעת עליך', 'text', { long: true, key: 'more', section: M, aliases: ['דברים נוספים', 'משהו לשתף', 'דברים חריגים', 'הערות'] }),
+    q('דברים נוספים שאנחנו צריכים לדעת עליך', 'text', { long: true, key: 'more', section: M, aliases: ['דברים נוספים', 'משהו לשתף', 'דברים חריגים', 'הערות', 'האם יש משהו נוסף שחשוב לנו לדעת על החייל'] }),
     q('הורדת אפליקציות', 'choice', { options: ['הורד', 'הוסבר, עוד לא הורד', 'לא הוסבר'], key: 'apps', staff: true, section: X }),
     q('ציוד להביא ליום הגיוס', 'choice', { options: ['הוסבר', 'לא הוסבר'], key: 'gear', staff: true, section: X }),
     // added 30.11 (new ids at the end so earlier answers keep their ids; pos places them in the section)
@@ -240,7 +240,25 @@ function defaultTemplate() {
     q('האם יש טלפון כשר?', 'choice', { options: YESNO, section: P, pos: 2.1, aliases: ['טלפון כשר'] }),
     q('האם יש טלפון עם וואטסאפ?', 'choice', { options: YESNO, section: P, pos: 2.2, aliases: ['וואטסאפ', 'ווצאפ', 'יש ווצאפ', 'אם אין ווצאפ ווצאפ של אחד מבני המשפחה'] }),
     q('מספר טלפון עם וואטסאפ', 'phone', { key: 'wa', section: P, pos: 2.3, aliases: ['מספר וואטסאפ', 'מספר ווצאפ'] }),
-    q('איזה סוג כשרות?', 'choice', { options: ['כשר רגיל', 'מהדרין', 'בד"ץ', 'בשר חלק', 'לא מקפיד'], key: 'kosher', section: D, pos: 25.5, aliases: ['כשרות', 'כשרות מיוחדת', 'סוג כשרות'] }),
+    q('איזה סוג כשרות?', 'choice', { options: ['כשר רגיל', 'מהדרין', 'בד"ץ', 'בשר חלק', 'בית יוסף', 'לא מקפיד'], key: 'kosher', section: D, pos: 25.5, aliases: ['כשרות', 'כשרות מיוחדת', 'סוג כשרות'] }),
+    // added 30.11 evening: the official form's questions that were missing
+    q('תיאור יעד', 'choice', { options: ['רכז רבנות', 'מכ"ש', 'מו"ר', 'רכז מסורת ורוח'], key: 'dest', section: G, pos: -2, aliases: ['תיאור יעד (רכז רבנות/מכש/מור)', 'יעד'] }),
+    q('תאריך גיוס', 'date', { key: 'enlist', section: G, pos: -1, aliases: ['מועד גיוס'] }),
+    q('טלפון קווי', 'phone', { key: 'landline', section: P, pos: 2.05, aliases: ['טלפון בבית', 'קווי'] }),
+    q('סיבה לירידת פרופיל', 'text', { section: G, pos: 9.5, aliases: ['סיבה לירידת פרופיל, אם רלוונטי', 'סיבת פרופיל', 'סעיפים'] }),
+    q('מחלות כרוניות', 'text', { alert: 'רפואי', section: D, pos: 27.1, aliases: ['מחלות כרוניות (אסטמה, אפילפסיה, סוכרת או אחרות)', 'מחלה כרונית'] }),
+    q('רגישויות נוספות', 'text', { section: D, pos: 27.2, aliases: ['רגישות נוספת'] }),
+    q('האם יש אפיפן?', 'choice', { options: YESNO, alert: 'אפיפן', section: D, pos: 27.3, aliases: ['אפיפן'] }),
+    q('פטורים והגבלות רפואיות', 'text', { alert: 'פטורים', section: D, pos: 27.6, aliases: ['פטורים והגבלות רפואיות (נשק, שמירות, מאמץ, חשיפה לשמש וכדומה)', 'פטורים והגבלות', 'פטורים', 'מצב רפואי / פטורים'] }),
+    q('קב"ן או טיפול נפשי (היום או בעבר)?', 'choice', { options: YESNO, alert: 'קב"ן', section: T_, pos: 14.1, aliases: ['האם קיים או התקיים בעבר הליך קב״ן או טיפול נפשי', 'הליך קב"ן', 'טיפול נפשי', 'קב"ן', 'האם התקיים פגישה עם קב״ן או טיפול נפשי'] }),
+    q('מעוניין להתחיל טיפול או לקבל סיוע?', 'choice', { options: YESNO, section: T_, pos: 14.2, aliases: ['האם מעוניין להתחיל טיפול או לקבל סיוע', 'מעוניין בסיוע', 'מעוניין בטיפול'] }),
+    q('חייל בודד?', 'choice', { options: YESNO, alert: 'בודד', section: T_, pos: 19.1, aliases: ['האם החייל בודד', 'בודד'] }),
+    q('בן למשפחה חד-הורית?', 'choice', { options: YESNO, alert: 'חד-הורית', section: T_, pos: 19.2, aliases: ['האם החייל בן למשפחה חד־הורית', 'האם החייל בן למשפחה חד-הורית', 'חד הורית', 'חד-הורית'] }),
+    q('קשיים כלכליים בבית', 'text', { long: true, alert: 'כלכלי', section: T_, pos: 19.3, aliases: ['האם קיימים קשיים כלכליים בבית', 'קשיים כלכליים', 'מצב כלכלי'] }),
+    q('איבד קרוב מדרגה ראשונה בעקבות המלחמה?', 'choice', { options: YESNO, alert: 'אובדן במלחמה', section: T_, pos: 19.4, aliases: ['האם איבד קרוב מדרגה ראשונה בעקבות המלחמה', 'איבד קרוב מדרגה ראשונה', 'איבד קרוב'] }),
+    q('רמה דתית', 'choice', { options: ['חילוני', 'מסורתי', 'דתי לאומי', 'חרדי לאומי', 'חרדי'], key: 'religion', section: D, pos: 24.8, aliases: ['דתיות'] }),
+    q('שומר שבת?', 'choice', { options: YESNO, section: D, pos: 24.9, aliases: ['שמירת שבת'] }),
+    q('שאלות של החייל', 'text', { long: true, section: M, pos: 34.5, aliases: ['האם יש לחייל שאלות', 'שאלות'] }),
   ].map(x => x.type === 'choice' && !x.options.includes('לא יודע') ? { ...x, options: [...x.options, 'לא יודע'] } : x));
 }
 // an older copy of this page saved its questions without sections: give them the sections, keys and aliases of the same default question
@@ -347,6 +365,7 @@ function alerts(s) {
     const a = ans(s, q);
     if (q.type === 'group' && q.fields.some(f => f.id === 'yn')) return (a.sub || {}).yn === 'כן' || (!!(a.sub || {}).name && (a.sub || {}).yn !== 'לא');
     if (q.alertOn) return q.alertOn.includes(a.value);
+    if (q.type === 'text' && /^(לא|אין|לא יודע|לא רלוונטי)[.!]?$/.test(String(a.value || '').trim()) && !a.other) return false;
     if (q.type === 'choice' && q.options && q.options.includes('כן')) return a.value === 'כן' || (!!a.other && a.value !== 'לא');
     return true;
   })()).map(q => q.alert);
@@ -1146,11 +1165,11 @@ function answerFrom0(q, label, value, prev) {   // → a patch for s.answers[q.i
     }
     for (const f of q.fields) {
       if (f.type === 'phone') { const m = v.replace(/(\d)[\s-](?=\d)/g, '$1').match(/0\d{8,9}/); if (m) { sub[f.id] = m[0]; used.push(m[0]); } }
-      else if (f.type === 'choice') { const o = (f.options || []).find(o => v.includes(o)) || (f.id === 'rel' && /אישת|אשת/.test(v) ? 'בן/בת זוג' : ''); if (o) { sub[f.id] = o; used.push(o); } }
+      else if (f.type === 'choice') { const o = (f.options || []).find(o => v.includes(o)) || (f.id === 'rel' && /אישת|אשת|אישה|אשה|רעיה/.test(v) ? 'בן/בת זוג' : ''); if (o) { sub[f.id] = o; used.push(o); } }
     }
     if (q.fields.some(f => f.id === 'acc')) { const nums = (v.match(/\d+/g) || []); if (nums.length >= 2) { sub.branch = nums[0]; sub.acc = nums.slice(1).sort((a, b) => b.length - a.length)[0]; } else if (nums.length === 1) sub.acc = nums[0]; }
     const nf = q.fields.find(f => f.id === 'name');
-    if (nf) { let n = v; used.forEach(u => n = n.replace(u, ' ')); n = n.replace(/\d[\d\s-]*/g, ' ').replace(/אישתו|אשתו|אבא שלו|אמא שלו|שלו|של|[,:()-]/g, ' ').replace(/\s+/g, ' ').trim(); if (n.length > 1) sub.name = n; }
+    if (nf) { let n = v; used.forEach(u => n = n.replace(u, ' ')); n = n.replace(/\d[\d\s-]*/g, ' ').replace(/אישתו|אשתו|אישה|אשה|רעיה|אבא שלו|אמא שלו|שלו|של|[,:()-]/g, ' ').replace(/\s+/g, ' ').trim(); if (n.length > 1) sub.name = n; }
     if (prev && prev.sub) Object.assign(sub, prev.sub);   // a later line doesn't overwrite what an earlier one filled
     return Object.keys(sub).length ? { sub, note: Object.keys(sub).length < 2 ? `${label}: ${v}` : undefined } : { note: `${label}: ${v}` };
   }
@@ -1317,7 +1336,12 @@ async function importFile(f) {
   for (const [id, s] of Object.entries(d.soldiers || {})) {
     const tz = idQ && (s.answers || {})[idQ.id] && s.answers[idQ.id].value;
     const same = Object.values(S.soldiers).find(o => o.id === id || (tz && idQ && ans(o, idQ).value === tz));
-    if (same) { if ((s.updated || 0) > (same.updated || 0)) Object.assign(same, s, { id: same.id }); map[id] = same.id; }
+    if (same) {   // merge question by question: the newer copy wins where both answered, nothing either side filled is lost
+      const newer = (s.updated || 0) > (same.updated || 0), A = same.answers || {}, B = s.answers || {}, full = a => !!a && !!(a.value || a.other || a.note || (a.sub && Object.values(a.sub).some(Boolean)));
+      const merged = {}; for (const q of new Set([...Object.keys(A), ...Object.keys(B)])) { const [n, o] = newer ? [B[q], A[q]] : [A[q], B[q]]; merged[q] = full(n) || !full(o) ? n || o : o; }
+      if (newer) Object.assign(same, s, { id: same.id }); same.answers = merged;
+      for (const k of ['interviewer', 'interviewDate']) if (!same[k] && s[k]) same[k] = s[k];
+      map[id] = same.id; }
     else { const nid = S.soldiers[id] ? uid() : id; S.soldiers[nid] = { ...s, id: nid }; map[id] = nid; }
   }
   for (const l of d.lists) {
