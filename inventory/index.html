@@ -42,6 +42,7 @@ h3{font-size:18px;margin:16px 0 6px}
 .room{margin-bottom:22px}
 .room>h2{display:flex;justify-content:space-between;align-items:baseline;border-bottom:3px solid var(--olive);padding-bottom:4px}
 .room>h2 small{font-size:14px;font-weight:500;color:var(--mute)}
+.row.sel{background:color-mix(in srgb,var(--olive) 14%,transparent)}.pick{width:26px;height:26px;pointer-events:none;accent-color:var(--olive)}#pText{width:100%;min-height:160px;font:inherit;padding:10px;box-sizing:border-box}.pv li{padding:6px 0;border-bottom:1px solid var(--line)}.pv select{max-width:100%}
 .place{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:var(--olive);margin:14px 0 2px}
 .place button{min-height:30px;padding:0 8px;font-size:13px}
 .place img{width:44px;height:44px;object-fit:cover;border-radius:6px}
@@ -118,8 +119,10 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <select id="fCat" aria-label="סוג"></select>
     <select id="fShow" aria-label="הצג"><option value="">הכל</option><option value="bad">חסרים ולא נספרו</option><option value="low">מתחת למינימום</option><option value="loan">בהשאלה עכשיו</option><option value="held">חתום על מישהו</option></select>
     <button class="primary" id="newBtn">+ פריט חדש</button>
+    <button id="selBtn">☑ הזזה של כמה</button>
   </div><p class="note wrap" id="placeNote" hidden></p></div>
-  <main class="band"><div class="wrap" id="list"><div class="empty">טוען את המלאי...</div></div></main>
+  <main class="band"><div class="wrap" id="list"><div class="empty">טוען את המלאי...</div></div>
+  <div class="wrap sticky-act" id="selBar" hidden><button class="primary" id="selMove">הזזת הנבחרים</button><span class="note" id="selInfo"></span><button id="selCancel">ביטול</button></div></main>
 </section>
 
 <!-- ========== השאלות ========== -->
@@ -162,6 +165,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <div class="menu">
     <button data-m="log">יומן פעולות<small>מי עשה מה ומתי</small></button>
     <button data-m="held">ציוד חתום<small>מי חתום על מה</small></button>
+    <button data-m="paste">הדבקת שינויים<small>הרבה שינויים בבת אחת</small></button>
     <button data-m="report">דוח מלאי<small>להדפסה או לאקסל</small></button>
     <button data-m="qr">מדבקות QR<small>לכל ארון ומיקום</small></button>
     <button data-m="admin">מנהל<small>מחיקה, עריכת ערכות</small></button>
@@ -194,6 +198,16 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <label id="noteWrap">הערה (לא חובה)<input id="dNote" maxlength="200" placeholder="למשל: לשיעור נשק, לטקס"></label>
   <p class="err" id="dErr"></p>
   <div class="dact"><button class="primary" id="dOk" type="submit">שמירה</button><button type="button" class="dClose">סגירה</button></div>
+</form></dialog>
+
+<!-- הזזה מרובה -->
+<dialog id="mdlg"><form class="dlg" id="mform" method="dialog">
+  <h3 id="mTitle"></h3>
+  <p class="note" id="mList" style="margin:0"></p>
+  <div id="mFields"></div>
+  <label>הערה (לא חובה)<input id="mNote" maxlength="200"></label>
+  <p class="err" id="mErr"></p>
+  <div class="dact"><button class="primary" id="mOk" type="submit">הזזה</button><button type="button" class="dClose">סגירה</button></div>
 </form></dialog>
 
 <!-- ערכה -->
@@ -302,17 +316,20 @@ function renderList(){
   $('#list').innerHTML=rooms.map(r=>{
     const ri=vis.filter(i=>(i.room||'בלי חדר')===r);const places=[...new Set(ri.map(where))].sort();
     return `<div class="room"><h2>${esc(r)}<small>${ri.length} פריטים</small></h2>`+places.map(p=>{const key=r+' | '+p;const ph=pph[key];
-      return `<div class="place">${ph?`<img src="${esc(photoUrl(ph,120))}" alt="" data-big="${esc(ph)}">`:''}<span>${esc(p)}</span><button type="button" data-pphoto="${esc(key)}">📷</button></div>`+ri.filter(i=>where(i)===p).sort((a,b)=>String(a.name).localeCompare(String(b.name),'he')).map(i=>row(i,loanIds)).join('')}).join('')+'</div>';
+      return `<div class="place">${ph?`<img src="${esc(photoUrl(ph,120))}" alt="" data-big="${esc(ph)}">`:''}<span>${esc(p)}</span>${selMode?`<button type="button" data-selall="${esc(key)}">בחר הכל</button>`:`<button type="button" data-pphoto="${esc(key)}">📷</button>`}</div>`+ri.filter(i=>where(i)===p).sort((a,b)=>String(a.name).localeCompare(String(b.name),'he')).map(i=>row(i,loanIds)).join('')}).join('')+'</div>';
   }).join('');
 }
 function row(i,loanIds){
   const q=i.qty==null?`<span class="qty none">לא נספר</span>`:`<span class="qty">${esc(i.qty)}${i.min!=null&&i.min!==''?`<small>מינ' ${esc(i.min)}</small>`:''}</span>`;
   const tags=[i.state&&i.state!=='תקין'?`<span class="tag w">${esc(i.state)}</span>`:'',isLow(i)?'<span class="tag w">להזמין</span>':'',loanIds.has(String(i.id))?'<span class="tag">בהשאלה</span>':'',i.holder?`<span class="tag">חתום: ${esc(i.holder)}</span>`:''].join('');
   const th=i.photo?`<img class="th" src="${esc(photoUrl(i.photo,120))}" alt="" loading="lazy">`:'<span class="th none"></span>';
+  if(selMode){const on=sel.has(String(i.id));return `<div class="row${on?' sel':''}" data-rid="${esc(i.id)}">${th}<div><div class="nm">${esc(i.name)}</div>${i.detail?`<div class="dt">${esc(i.detail)}</div>`:''}</div>${q}<input type="checkbox" class="pick" tabindex="-1" ${on?'checked':''}></div>`}
   return `<div class="row">${th}<div><div class="nm">${esc(i.name)}</div>${i.detail?`<div class="dt">${esc(i.detail)}</div>`:''}${tags?`<div>${tags}</div>`:''}</div>${q}<div class="acts"><button data-a="take" data-id="${esc(i.id)}">− לקחתי</button><button data-a="more" data-id="${esc(i.id)}">עוד</button></div></div>`;
 }
 ['q','fRoom','fCat','fShow'].forEach(id=>$('#'+id).addEventListener(id==='q'?'input':'change',renderList));
 $('#list').addEventListener('click',e=>{
+  if(selMode){const sa=e.target.closest('[data-selall]');if(sa){const ids=D.items.filter(i=>(i.room||'בלי חדר')+' | '+where(i)===sa.dataset.selall).map(i=>String(i.id));const all=ids.every(x=>sel.has(x));ids.forEach(x=>all?sel.delete(x):sel.add(x));renderList();selInfo();return}
+    const rw=e.target.closest('.row[data-rid]');if(rw){const id=rw.dataset.rid;sel.has(id)?sel.delete(id):sel.add(id);rw.classList.toggle('sel',sel.has(id));rw.querySelector('.pick').checked=sel.has(id);selInfo()}return}
   const b=e.target.closest('button[data-a]');if(b){const it=byId(b.dataset.id);if(it)openItem(it,b.dataset.a==='take'?'take':'menu');return}
   const pp=e.target.closest('[data-pphoto]');if(pp){pickPhoto({placeKey:pp.dataset.pphoto});return}
   const im=e.target.closest('img[data-big]');if(im)window.open(photoUrl(im.dataset.big,1200),'_blank');
@@ -423,6 +440,7 @@ $('#cSave').addEventListener('click',async()=>{
 $('#v-more .menu').addEventListener('click',e=>{const b=e.target.closest('button');if(b)more(b.dataset.m)});
 function more(m){
   const el=$('#more');
+  if(m==='paste')return pasteView();
   if(m==='log'){el.innerHTML='<h2>יומן פעולות</h2><div class="log"><ul>'+(D.log.slice(0,150).map(l=>{let w=`${KIND[l.kind]||esc(l.kind)} <b>${esc(l.itemName)}</b>`;if(l.delta!==''&&l.delta!=null&&l.kind!=='count')w+=` · ${esc(Math.abs(l.delta))}`;if(l.kind==='count')w+=` · ${esc(l.qtyAfter)}`;if(l.to)w+=` · אל ${esc(l.to)}`;return `<li><b>${esc(l.by||'מישהו')}</b> ${w}${l.note?`<div class="note">${esc(l.note)}</div>`:''}<time>${esc(ago(l.ts))}</time></li>`}).join('')||'<li class="empty">עוד אין פעולות.</li>')+'</ul></div>'}
   if(m==='held'){const hs={};D.items.filter(i=>i.holder).forEach(i=>(hs[i.holder]=hs[i.holder]||[]).push(i));
     el.innerHTML='<h2>ציוד חתום</h2><p class="note">מי חתום על מה. מסמנים בפריט: עוד ← עריכה ← חתום על.</p>'+(Object.keys(hs).sort().map(h=>`<div class="card"><b>${esc(h)}</b> · ${hs[h].length} פריטים<ul class="lines">${hs[h].map(i=>`<li><span>${esc(i.name)}${i.detail?' · '+esc(i.detail):''}</span><span>${i.qty==null?'':esc(i.qty)}</span></li>`).join('')}</ul></div>`).join('')||'<div class="empty">עוד אין ציוד חתום.</div>')}
@@ -506,6 +524,75 @@ $('#form').addEventListener('submit',async e=>{
 async function delItem(){const b=$('#xDel');if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='בטוח? לחיצה נוספת מוחקת';return}
   const r=await send({kind:'del',itemId:cur.id},b);if(r.err){$('#dErr').textContent=r.err;return}dlg.close();load()}
 
+// ---------- הזזה של כמה פריטים
+let selMode=false;const sel=new Set();const md=$('#mdlg');
+function selInfo(){$('#selInfo').textContent=sel.size?`נבחרו ${sel.size}`:'לוחצים על פריטים כדי לבחור';$('#selMove').disabled=!sel.size}
+function setSel(on){selMode=on;sel.clear();$('#selBar').hidden=!on;$('#selBtn').textContent=on?'✕ סיום בחירה':'☑ הזזה של כמה';selInfo();renderList()}
+$('#selBtn').addEventListener('click',()=>setSel(!selMode));
+$('#selCancel').addEventListener('click',()=>setSel(false));
+$('#selMove').addEventListener('click',()=>{if(!sel.size)return;const its=[...sel].map(byId).filter(Boolean);
+  $('#mTitle').textContent=`הזזת ${its.length} פריטים`;$('#mList').textContent=its.map(i=>i.name).join(' · ');$('#mFields').innerHTML=locFields(its[0]);$('#mNote').value='';$('#mErr').textContent='';md.showModal()});
+md.addEventListener('click',e=>{if(e.target.classList.contains('dClose'))md.close()});
+$('#mform').addEventListener('submit',async e=>{e.preventDefault();const fields={room:$('#xRoom').value,sub:$('#xSub').value,place:$('#xPlace').value.trim()},note=$('#mNote').value.trim();
+  const ids=[...sel];let bad=0,i=0;const b=$('#mOk');
+  for(const id of ids){i++;b.textContent=`מזיז ${i}/${ids.length}...`;const r=await send({kind:'move',itemId:id,fields,note});if(r.err)bad++}
+  b.textContent='הזזה';md.close();setSel(false);toast(bad?`הוזזו ${ids.length-bad}, ${bad} לא הצליחו`:`הוזזו ${ids.length} פריטים`);load()});
+
+// ---------- הדבקת שינויים (רשימה מוואטסאפ / מ-Claude)
+const OPS={'הזזה':'move','הזז':'move','ספירה':'count','ספרתי':'count','הוספה':'add','הוספתי':'add','לקיחה':'take','לקחתי':'take','החזרה':'ret','החזרתי':'ret','מצב':'state','מינימום':'min','חדש':'new','פריט חדש':'new'};
+const norm=t=>String(t||'').replace(/["'״׳]/g,'').replace(/\s+/g,' ').trim();
+function fixRoom(r){r=String(r||'').trim();if(!r)return'';const rooms=[...new Set([...ROOMS_ORDER,...D.items.map(i=>i.room).filter(Boolean)])];const n=norm(r);return rooms.find(x=>norm(x)===n)||rooms.find(x=>norm(x).startsWith(n)||n.startsWith(norm(x).split(' ')[0]))||r}
+function findItems(t){t=String(t||'').trim();const [nm,hint]=t.split('@').map(x=>x&&x.trim());
+  const id=byId(nm);if(id)return[id];
+  let c=D.items.filter(i=>norm(i.name)===norm(nm));if(!c.length)c=D.items.filter(i=>norm(i.name).includes(norm(nm)));
+  if(hint)c=c.filter(i=>norm(pkey(i)).includes(norm(hint))||norm(i.detail).includes(norm(hint)));return c}
+let pOps=[];
+function parsePaste(txt){
+  return txt.split(/\r?\n/).map(l=>l.replace(/^\s*(?:[-•*]|\d+[.)])\s*/,'').trim()).filter(l=>l&&!l.startsWith('#')).map(l=>{
+    const p=l.split('|').map(x=>x.trim());const op=OPS[p[0]];const o={line:l,op,p};
+    if(!op){o.err='לא הבנתי את הפעולה';return o}
+    if(op==='new'){if(!p[1])o.err='חסר שם';return o}
+    o.c=findItems(p[1]);o.pick=o.c.length===1?String(o.c[0].id):'';if(!o.c.length)o.err='לא מצאתי את הפריט';
+    if(['count','add','take','ret','min'].includes(op)&&!(+p[2]>=0&&p[2]!==''))o.err='חסר מספר';
+    if(op==='state'&&!['תקין','תקול','חסר','בתיקון'].includes(p[2]))o.err='מצב צריך להיות: תקין, תקול, חסר או בתיקון';
+    if(op==='move'&&!p[2]&&!p[4])o.err='חסר לאן להזיז';
+    return o})}
+function descOp(o){const p=o.p;const loc=(r,s,pl)=>[fixRoom(r),s,pl].filter(Boolean).join(' · ');
+  return {move:`להזיז אל ${loc(p[2],p[3],p[4])}`,count:`ספירה: ${p[2]}`,add:`הוספה: +${p[2]}`,take:`לקיחה: −${p[2]}`,ret:`החזרה: +${p[2]}`,state:`מצב: ${p[2]}`,min:`מינימום: ${p[2]}`,new:`פריט חדש${p[2]?' · '+p[2]:''}${p[3]?' · כמות '+p[3]:''}${p[4]?' · '+loc(p[4],p[5],p[6]):''}`}[o.op]}
+function bodyOf(o){const p=o.p,id=o.pick;
+  if(o.op==='move')return{kind:'move',itemId:id,fields:{room:fixRoom(p[2])||byId(id).room,sub:p[3]||'',place:p[4]||''}};
+  if(o.op==='state')return{kind:'edit',itemId:id,fields:{state:p[2]}};
+  if(o.op==='min')return{kind:'edit',itemId:id,fields:{min:p[2]}};
+  if(o.op==='new')return{kind:'new',fields:{name:p[1],cat:p[2]||'אחר',qty:p[3]||'',room:fixRoom(p[4]),sub:p[5]||'',place:p[6]||'',detail:p[7]||''}};
+  return{kind:o.op,itemId:id,n:+p[2]}}
+function drawPaste(){const ok=pOps.filter(o=>!o.err&&(o.op==='new'||o.pick)).length;
+  $('#pPrev').innerHTML=pOps.length?`<ul class="pv" style="list-style:none;padding:0">${pOps.map((o,k)=>{const nm=o.op==='new'?esc(o.p[1]):(o.c&&o.c.length===1?esc(o.c[0].name):esc(o.p[1]||''));
+    const amb=!o.err&&o.op!=='new'&&o.c.length>1?`<br><select data-pk="${k}"><option value="">איזה מהם? (${o.c.length})</option>${o.c.map(i=>`<option value="${esc(i.id)}" ${o.pick===String(i.id)?'selected':''}>${esc(i.name)} · ${esc(i.room)} · ${esc(where(i))}${i.detail?' · '+esc(i.detail):''}</option>`).join('')}</select>`:'';
+    return `<li>${o.err?'⚠️':(o.op==='new'||o.pick?'✅':'❓')} <b>${nm}</b> ${o.err?`<span class="bad">${esc(o.err)}</span><br><small>${esc(o.line)}</small>`:esc(descOp(o))}${amb}</li>`}).join('')}</ul>
+    <div class="dact"><button class="primary" id="pGo" ${ok?'':'disabled'}>ביצוע ${ok} שינויים</button></div>${pOps.length>ok?`<p class="note">שורות עם ⚠️ או ❓ לא יבוצעו.</p>`:''}`:'';
+  $('#pGo')?.addEventListener('click',runPaste)}
+async function runPaste(){const todo=pOps.filter(o=>!o.err&&(o.op==='new'||o.pick));const b=$('#pGo');b.disabled=true;let bad=[],i=0;
+  for(const o of todo){i++;b.textContent=`מבצע ${i}/${todo.length}...`;const r=await send(bodyOf(o));if(r.err)bad.push(o.line+' ← '+r.err)}
+  $('#pPrev').innerHTML=`<div class="card"><b>בוצעו ${todo.length-bad.length} שינויים.</b>${bad.length?`<p class="bad">לא הצליחו:</p><ul>${bad.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}</div>`;
+  if(!bad.length)$('#pText').value='';load()}
+function pasteView(){$('#more').innerHTML=`<h2>הדבקת שינויים</h2>
+  <p class="note">מדביקים כאן רשימת שינויים, שורה לכל שינוי. אפשר לשלוח ל-Claude הודעה חופשית (גם מוואטסאפ) והוא יחזיר רשימה מוכנה להדבקה. לפני הביצוע רואים בדיוק מה ישתנה.</p>
+  <details><summary>איך כותבים שורה</summary><pre style="white-space:pre-wrap;font:inherit;font-size:14px">הזזה | שם פריט | חדר | בתוך החדר | מיקום
+ספירה | שם פריט | כמות
+הוספה | שם פריט | כמות
+לקיחה | שם פריט | כמות
+החזרה | שם פריט | כמות
+מצב | שם פריט | תקין/תקול/חסר/בתיקון
+מינימום | שם פריט | מספר
+חדש | שם פריט | סוג | כמות | חדר | בתוך החדר | מיקום | פירוט
+
+אם יש כמה פריטים באותו שם: שם פריט @ מיקום
+למשל: הזזה | עטים @ ארון השטן | חדר תמך | ארון | ארון 3</pre></details>
+  <textarea id="pText" placeholder="הזזה | רולאפ | משרדים | בחדר עצמו | משרד של יונתן"></textarea>
+  <div class="dact"><button class="primary" id="pCheck">בדיקה</button></div><div id="pPrev"></div>`;
+  $('#pCheck').onclick=()=>{pOps=parsePaste($('#pText').value);drawPaste();if(!pOps.length)toast('לא נמצאו שורות')};
+  $('#pPrev').addEventListener('change',e=>{const s=e.target.closest('[data-pk]');if(s){pOps[+s.dataset.pk].pick=s.value;drawPaste()}})}
+
 // ---------- תמונות
 function pickPhoto(target){
   const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.capture='environment';
@@ -534,7 +621,7 @@ window.addEventListener('hashchange',hashRoute);
 
 $('#meName').textContent=ME;hashRoute();render();
 if(!ME||!API)askWho(false);else load();
-setInterval(()=>{if(!document.hidden&&!dlg.open&&!kd.open)load()},20000);
+setInterval(()=>{if(!document.hidden&&!dlg.open&&!kd.open&&!md.open)load()},20000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
