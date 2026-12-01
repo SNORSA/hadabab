@@ -122,6 +122,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <button id="selBtn">☑ הזזה של כמה</button>
   </div><p class="note wrap" id="placeNote" hidden></p></div>
   <main class="band"><div class="wrap" id="list"><div class="empty">טוען את המלאי...</div></div>
+  <div class="wrap sticky-act" id="cartBar" hidden><span>🧺 בסל: <b id="cartN"></b></span><button class="primary" id="cartSave">שמירת הכל</button><button id="cartShow">הצג</button><div id="cartList" hidden style="flex-basis:100%;max-height:40vh;overflow:auto"></div></div>
   <div class="wrap sticky-act" id="selBar" hidden><button class="primary" id="selMove">הזזת הנבחרים</button><span class="note" id="selInfo"></span><button id="selCancel">ביטול</button></div></main>
 </section>
 
@@ -197,7 +198,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <div id="fields"></div>
   <label id="noteWrap">הערה (לא חובה)<input id="dNote" maxlength="200" placeholder="למשל: לשיעור נשק, לטקס"></label>
   <p class="err" id="dErr"></p>
-  <div class="dact"><button class="primary" id="dOk" type="submit">שמירה</button><button type="button" class="dClose">סגירה</button></div>
+  <div class="dact"><button class="primary" id="dOk" type="submit">שמירה</button><button type="button" id="dCart">🧺 לסל (שמירה בסוף)</button><button type="button" class="dClose">סגירה</button></div>
 </form></dialog>
 
 <!-- הזזה מרובה -->
@@ -490,7 +491,7 @@ function locFields(it){
   <label>מיקום מדויק<input id="xPlace" list="plist" value="${esc(it?.place||'')}" placeholder="למשל: ארון 2 · מדף עליון"></label><datalist id="plist">${places.map(p=>`<option value="${esc(p)}">`).join('')}</datalist>`;
 }
 function drawFields(){
-  const it=cur,f=$('#fields');$('#noteWrap').hidden=kind==='photo';$('#dOk').hidden=false;
+  const it=cur,f=$('#fields');$('#noteWrap').hidden=kind==='photo';$('#dOk').hidden=false;$('#dCart').hidden=kind==='photo';
   $$('#kinds button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===kind));
   if(!it||kind==='edit'){
     f.innerHTML=`<div style="display:grid;gap:12px"><label>שם הפריט<input id="xName" required value="${esc(it?.name||'')}"></label>
@@ -509,20 +510,42 @@ function drawFields(){
 }
 $('#kinds').addEventListener('click',e=>{const b=e.target.closest('button');if(b){kind=b.dataset.k;drawFields()}});
 dlg.addEventListener('click',e=>{if(e.target.classList.contains('dClose'))dlg.close()});
-$('#form').addEventListener('submit',async e=>{
-  e.preventDefault();const note=$('#dNote').value.trim();$('#dErr').textContent='';let body;
-  if(!cur||kind==='edit'){const name=$('#xName').value.trim();if(!name){$('#dErr').textContent='צריך שם לפריט.';return}
+function buildBody(){
+  const note=$('#dNote').value.trim();$('#dErr').textContent='';let body;const fail=t=>{$('#dErr').textContent=t;return null};
+  if(!cur||kind==='edit'){const name=$('#xName').value.trim();if(!name)return fail('צריך שם לפריט.');
     const fields={name,detail:$('#xDetail').value.trim(),cat:$('#xCat').value,state:$('#xState').value,room:$('#xRoom').value,sub:$('#xSub').value,place:$('#xPlace').value.trim(),min:$('#xMin').value,holder:$('#xHolder').value.trim()};
     if(!cur){fields.qty=$('#xQty').value;body={kind:'new',fields,note}}else body={kind:'edit',itemId:cur.id,fields,note}}
   else if(kind==='move')body={kind:'move',itemId:cur.id,fields:{room:$('#xRoom').value,sub:$('#xSub').value,place:$('#xPlace').value.trim()},note};
-  else if(kind==='loan'){const n=+$('#xQty').value;if(!(n>0)){$('#dErr').textContent='צריך מספר.';return}body={kind:'loanOut',itemId:cur.id,n,who:$('#xWho').value.trim()||ME,due:$('#xDue').value,note}}
-  else{const v=$('#xQty').value;if(v===''||!(+v>=0)){$('#dErr').textContent='צריך מספר.';return}body={kind,itemId:cur.id,n:+v,note}}
+  else if(kind==='loan'){const n=+$('#xQty').value;if(!(n>0))return fail('צריך מספר.');body={kind:'loanOut',itemId:cur.id,n,who:$('#xWho').value.trim()||ME,due:$('#xDue').value,note}}
+  else{const v=$('#xQty').value;if(v===''||!(+v>=0))return fail('צריך מספר.');body={kind,itemId:cur.id,n:+v,note}}
+  return body}
+$('#form').addEventListener('submit',async e=>{
+  e.preventDefault();const body=buildBody();if(!body)return;
   const r=await send(body,$('#dOk'));
   if(r.err){$('#dErr').textContent=r.d?.error==='not_enough_kit'?`יש רק ${r.d.problems[0].have}.`:r.err;return}
   dlg.close();toast('נשמר');load();
 });
 async function delItem(){const b=$('#xDel');if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='בטוח? לחיצה נוספת מוחקת';return}
   const r=await send({kind:'del',itemId:cur.id},b);if(r.err){$('#dErr').textContent=r.err;return}dlg.close();load()}
+
+// ---------- סל שינויים: אוספים כמה שינויים ושומרים בבת אחת (עובד גם בלי קליטה)
+let cart=[];try{cart=JSON.parse(ls.get('cart')||'[]')}catch(e){cart=[]}
+const KN=Object.fromEntries(KINDS);KN.loanOut='השאלה';KN.new='פריט חדש';
+function cartLabel(b){const it=b.itemId?byId(b.itemId):null;const nm=it?it.name:(b.fields?.name||'');
+  const x=b.kind==='move'?'← '+[b.fields.room,b.fields.sub,b.fields.place].filter(Boolean).join(' · '):b.kind==='edit'?'':b.kind==='loanOut'?`${b.n} ← ${b.who}`:b.n!=null?String(b.n):'';
+  return `${KN[b.kind]||b.kind} · ${nm}${x?' · '+x:''}`}
+function saveCart(){ls.set('cart',JSON.stringify(cart));drawCart()}
+function drawCart(){$('#cartBar').hidden=!cart.length;$('#cartN').textContent=cart.length;if(!cart.length)$('#cartList').hidden=true;
+  $('#cartList').innerHTML=`<ul class="pv" style="list-style:none;padding:0">${cart.map((c,k)=>`<li>${esc(c.label)} <button type="button" data-cx="${k}" style="min-height:30px">✕</button></li>`).join('')}</ul><button type="button" class="danger" id="cartClear">ריקון הסל</button>`}
+$('#dCart').addEventListener('click',()=>{const body=buildBody();if(!body)return;cart.push({body,label:cartLabel(body)});saveCart();dlg.close();toast(`נוסף לסל (${cart.length}). שומרים בסוף ב"שמירת הכל".`)});
+$('#cartShow').addEventListener('click',()=>{$('#cartList').hidden=!$('#cartList').hidden});
+$('#cartList').addEventListener('click',e=>{const x=e.target.closest('[data-cx]');if(x){cart.splice(+x.dataset.cx,1);saveCart();return}
+  if(e.target.id==='cartClear'){if(e.target.dataset.sure!=='1'){e.target.dataset.sure='1';e.target.textContent='בטוח? לחיצה נוספת מרוקנת';return}cart=[];saveCart()}});
+$('#cartSave').addEventListener('click',async()=>{const b=$('#cartSave');const todo=cart.slice();const left=[];let i=0;
+  for(const c of todo){i++;b.textContent=`שומר ${i}/${todo.length}...`;const r=await send(c.body);if(r.err){left.push({...c,label:c.label+' ⚠️ '+r.err});if(/אינטרנט/.test(r.err)){left.push(...todo.slice(i));break}}}
+  b.textContent='שמירת הכל';cart=left;saveCart();
+  toast(left.length?`נשמרו ${todo.length-left.length}. ${left.length} נשארו בסל (אפשר לנסות שוב).`:`נשמרו כל ${todo.length} השינויים`);if(left.length)$('#cartList').hidden=false;load()});
+drawCart();
 
 // ---------- הזזה של כמה פריטים
 let selMode=false;const sel=new Set();const md=$('#mdlg');
