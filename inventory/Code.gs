@@ -1,9 +1,5 @@
-/**
- * מלאי הפלוגה – צד שרת (Google Apps Script)
- * מודבק בתוך הגיליון: הרחבות ← Apps Script. פריסה: Deploy ← New deployment ← Web app,
- * Execute as: Me, Who has access: Anyone.
- * גיליונות: "items" (פריטים) ו-"log" (יומן פעולות).
- */
+// מלאי הפלוגה - צד שרת (Google Apps Script). מדביקים בגיליון: תוספים > Apps Script.
+// פריסה: Deploy > New deployment > Web app, Execute as: Me, Who has access: Anyone.
 const ITEM_COLS = ['id','room','sub','place','cat','name','detail','qty','state','note','updatedAt','updatedBy'];
 const LOG_COLS  = ['ts','by','kind','itemId','itemName','delta','qtyAfter','from','to','note'];
 // אופציונלי: קוד גישה. אם ממלאים כאן מילה, האפליקציה תבקש אותה פעם אחת.
